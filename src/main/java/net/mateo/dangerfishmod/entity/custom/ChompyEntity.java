@@ -4,13 +4,22 @@ import net.mateo.dangerfishmod.DangerFishMod;
 import net.mateo.dangerfishmod.attachment.ModAttachments;
 import net.mateo.dangerfishmod.network.LatchedFishSyncPayload;
 import net.minecraft.core.registries.Registries;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.tags.FluidTags;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.entity.animal.Bucketable;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.item.component.CustomData;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.util.Mth;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.damagesource.DamageType;
@@ -19,6 +28,7 @@ import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.ai.control.MoveControl;
 import net.minecraft.world.entity.ai.goal.*;
+import net.minecraft.world.entity.ai.goal.target.NearestAttackableTargetGoal;
 import net.minecraft.world.entity.ai.navigation.PathNavigation;
 import net.minecraft.world.entity.ai.navigation.WaterBoundPathNavigation;
 import net.minecraft.world.entity.monster.Monster;
@@ -30,7 +40,7 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import java.util.List;
 
-public class ChompyEntity extends Monster {
+public class ChompyEntity extends Monster implements Bucketable {
 
     public static final ResourceKey<DamageType> CHOMPY_BITE =
             ResourceKey.create(Registries.DAMAGE_TYPE,
@@ -82,6 +92,7 @@ public class ChompyEntity extends Monster {
     protected void registerGoals() {
         this.goalSelector.addGoal(0, new ChompyChaseGoal(this));
         this.goalSelector.addGoal(1, new RandomSwimmingGoal(this, 1.0, 10));
+        this.targetSelector.addGoal(1, new NearestAttackableTargetGoal<>(this, Player.class, true));
     }
 
     @Override
@@ -174,6 +185,11 @@ public class ChompyEntity extends Monster {
             return;
         }
 
+        if (!this.isInWater()) {
+            this.setMouthOpen(false);
+            return;
+        }
+
         double distSq = this.distanceToSqr(player);
 
         if (distSq < 4.0D) {
@@ -235,9 +251,59 @@ public class ChompyEntity extends Monster {
         return false;
     }
 
+    private boolean fromBucket = false;
+
+    @Override
+    public boolean fromBucket() { return fromBucket; }
+
+    @Override
+    public void setFromBucket(boolean fromBucket) { this.fromBucket = fromBucket; }
+
+    @Override
+    public void saveToBucketTag(ItemStack stack) {
+        Bucketable.saveDefaultDataToBucketTag(this, stack);
+    }
+
+    @Override
+    public void loadFromBucketTag(CompoundTag tag) {
+        Bucketable.loadDefaultDataFromBucketTag(this, tag);
+    }
+
+    @Override
+    public ItemStack getBucketItemStack() {
+        return new ItemStack(net.mateo.dangerfishmod.item.ModItems.CHOMPY_BUCKET.get());
+    }
+
+    @Override
+    public SoundEvent getPickupSound() {
+        return SoundEvents.BUCKET_FILL_FISH;
+    }
+
+    @Override
+    protected InteractionResult mobInteract(Player player, InteractionHand hand) {
+        return Bucketable.bucketMobPickup(player, hand, this).orElse(super.mobInteract(player, hand));
+    }
+
+    @Override
+    public void addAdditionalSaveData(CompoundTag tag) {
+        super.addAdditionalSaveData(tag);
+        tag.putBoolean("FromBucket", this.fromBucket);
+    }
+
+    @Override
+    public void readAdditionalSaveData(CompoundTag tag) {
+        super.readAdditionalSaveData(tag);
+        this.fromBucket = tag.getBoolean("FromBucket");
+    }
+
     @Override
     public boolean removeWhenFarAway(double distanceToClosestPlayer) {
-        return this.getTarget() == null;
+        return !this.fromBucket;
+    }
+
+    @Override
+    public boolean requiresCustomPersistence() {
+        return this.fromBucket;
     }
 
     @Override
@@ -266,12 +332,17 @@ public class ChompyEntity extends Monster {
         @Override
         public boolean canUse() {
             LivingEntity target = chompy.getTarget();
-            return target != null && target.isAlive();
+            return target != null && target.isAlive() && chompy.isInWater();
         }
 
         @Override
         public boolean canContinueToUse() {
             return canUse();
+        }
+
+        @Override
+        public void stop() {
+            chompy.getNavigation().stop();
         }
 
         @Override

@@ -26,6 +26,7 @@ public class ModEventBusEvents {
     public static void addCreative(BuildCreativeModeTabContentsEvent event) {
         if (event.getTabKey() == CreativeModeTabs.SPAWN_EGGS) {
             event.accept(ModItems.CHOMPY_SPAWN_EGG);
+            event.accept(ModItems.CHOMPY_BUCKET);
         }
     }
 
