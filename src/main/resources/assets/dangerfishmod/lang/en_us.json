@@ -1,0 +1,6 @@
+{
+  "entity.dangerfishmod.chompy": "Chompy",
+  "item.dangerfishmod.chompy_spawn_egg": "Chompy Spawn Egg",
+  "death.attack.dangerfishmod.chompy_bite": "%1$s was devoured by a Chompy",
+  "death.attack.dangerfishmod.chompy_bite.player": "%1$s was devoured by a Chompy whilst fighting %2$s"
+}
